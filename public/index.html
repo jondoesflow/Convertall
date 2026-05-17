@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Convertall — drag-and-drop video converter</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181b22;
+    --card-2: #20242d;
+    --border: #2a2f3a;
+    --border-strong: #3a4252;
+    --text: #e7ecf3;
+    --muted: #9aa3b2;
+    --accent: #6aa6ff;
+    --accent-2: #4f8cf0;
+    --good: #5dd49a;
+    --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #1c2230 0%, var(--bg) 60%) fixed;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    width: 100%;
+    max-width: 560px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.35);
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+  .drop {
+    border: 2px dashed var(--border-strong);
+    border-radius: 12px;
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+    background: var(--card-2);
+  }
+  .drop:hover, .drop.drag {
+    border-color: var(--accent);
+    background: #1f2735;
+  }
+  .drop .icon { font-size: 28px; margin-bottom: 8px; }
+  .drop .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  input[type=file] { display: none; }
+  .file-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-top: 14px;
+  }
+  .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .file-size { color: var(--muted); font-size: 12px; }
+  .controls { display: flex; gap: 10px; margin-top: 14px; }
+  select, button {
+    font: inherit;
+    color: var(--text);
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    padding: 10px 14px;
+    background: var(--card-2);
+  }
+  select { flex: 1; }
+  button.primary {
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
+    border-color: transparent;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.primary:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost {
+    background: transparent;
+    cursor: pointer;
+  }
+  .status { margin-top: 18px; font-size: 14px; color: var(--muted); }
+  .bar {
+    width: 100%; height: 10px; background: var(--card-2);
+    border: 1px solid var(--border); border-radius: 999px; overflow: hidden;
+    margin-top: 10px;
+  }
+  .bar > div {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    transition: width .2s ease;
+  }
+  .err { color: var(--bad); white-space: pre-wrap; }
+  .ok { color: var(--good); }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  a.download {
+    display: inline-block;
+    text-decoration: none;
+    background: linear-gradient(180deg, var(--good), #45b483);
+    color: #0f1115;
+    font-weight: 700;
+    padding: 10px 16px;
+    border-radius: 10px;
+  }
+  footer { margin-top: 18px; color: var(--muted); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <h1>Convertall</h1>
+    <p class="sub">Drag in a video, pick a format, get it back. Max 500 MB. Files are deleted right after download.</p>
+
+    <label id="drop" class="drop" for="file">
+      <div class="icon">⬇</div>
+      <div><strong>Drop a video here</strong> or click to browse</div>
+      <div class="hint">MP4, MOV, MKV, WebM, AVI, FLV, WMV, OGV, GIF…</div>
+      <input id="file" type="file" accept="video/*" />
+    </label>
+
+    <div id="picked" style="display:none;">
+      <div class="file-row">
+        <div>
+          <div class="file-name" id="fileName"></div>
+          <div class="file-size" id="fileSize"></div>
+        </div>
+        <button class="ghost" id="clearBtn" type="button">Remove</button>
+      </div>
+
+      <div class="controls">
+        <select id="format">
+          <optgroup label="Video">
+            <option value="mp4">MP4 (H.264 / AAC)</option>
+            <option value="webm">WebM (VP9 / Opus)</option>
+            <option value="mkv">MKV (H.264 / AAC)</option>
+            <option value="mov">MOV (H.264 / AAC)</option>
+            <option value="avi">AVI (MPEG-4 / MP3)</option>
+            <option value="flv">FLV (H.264 / AAC)</option>
+            <option value="ogv">OGV (Theora / Vorbis)</option>
+            <option value="wmv">WMV (WMV2 / WMA)</option>
+            <option value="gif">GIF (animated)</option>
+          </optgroup>
+          <optgroup label="Audio only">
+            <option value="mp3">MP3</option>
+            <option value="wav">WAV</option>
+          </optgroup>
+        </select>
+        <button class="primary" id="convertBtn" type="button">Convert</button>
+      </div>
+    </div>
+
+    <div id="status" class="status" style="display:none;"></div>
+    <div id="barWrap" class="bar" style="display:none;"><div id="bar"></div></div>
+    <div id="resultRow" class="row" style="display:none;"></div>
+
+    <footer>Server-side FFmpeg · nothing leaves this machine</footer>
+  </main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const drop = $('drop'), fileInput = $('file');
+  const picked = $('picked'), fileName = $('fileName'), fileSize = $('fileSize');
+  const clearBtn = $('clearBtn'), convertBtn = $('convertBtn'), formatSel = $('format');
+  const status = $('status'), barWrap = $('barWrap'), bar = $('bar'), resultRow = $('resultRow');
+
+  let currentFile = null;
+  let currentES = null;
+  let currentXHR = null;
+
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+    return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  }
+
+  function setFile(f) {
+    if (!f) return;
+    if (!f.type.startsWith('video/')) {
+      showError('That doesn’t look like a video file.');
+      return;
+    }
+    if (f.size > 500 * 1024 * 1024) {
+      showError('File exceeds the 500 MB limit.');
+      return;
+    }
+    currentFile = f;
+    fileName.textContent = f.name;
+    fileSize.textContent = fmtSize(f.size) + (f.type ? ' · ' + f.type : '');
+    picked.style.display = '';
+    drop.style.display = 'none';
+    resetProgress();
+  }
+
+  function resetProgress() {
+    status.style.display = 'none';
+    status.classList.remove('err', 'ok');
+    status.textContent = '';
+    barWrap.style.display = 'none';
+    bar.style.width = '0%';
+    resultRow.style.display = 'none';
+    resultRow.innerHTML = '';
+    convertBtn.disabled = false;
+  }
+
+  function setStatus(text, cls) {
+    status.style.display = '';
+    status.classList.remove('err', 'ok');
+    if (cls) status.classList.add(cls);
+    status.textContent = text;
+  }
+
+  function showError(msg) {
+    setStatus(msg, 'err');
+    barWrap.style.display = 'none';
+    convertBtn.disabled = false;
+  }
+
+  function clearFile() {
+    currentFile = null;
+    fileInput.value = '';
+    picked.style.display = 'none';
+    drop.style.display = '';
+    resetProgress();
+    if (currentES) { currentES.close(); currentES = null; }
+    if (currentXHR) { currentXHR.abort(); currentXHR = null; }
+  }
+
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('drag');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
+  clearBtn.addEventListener('click', clearFile);
+
+  convertBtn.addEventListener('click', () => {
+    if (!currentFile) return;
+    convertBtn.disabled = true;
+    resultRow.style.display = 'none';
+    setStatus('Uploading…');
+    barWrap.style.display = '';
+    bar.style.width = '0%';
+
+    const fd = new FormData();
+    fd.append('video', currentFile);
+
+    const xhr = new XMLHttpRequest();
+    currentXHR = xhr;
+    xhr.open('POST', '/api/upload');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.floor((e.loaded / e.total) * 100);
+        bar.style.width = pct + '%';
+        setStatus('Uploading… ' + pct + '%');
+      }
+    };
+    xhr.onload = () => {
+      currentXHR = null;
+      let body;
+      try { body = JSON.parse(xhr.responseText); } catch { body = {}; }
+      if (xhr.status !== 200) {
+        showError(body.error || ('Upload failed (' + xhr.status + ').'));
+        return;
+      }
+      startConversion(body.jobId);
+    };
+    xhr.onerror = () => { currentXHR = null; showError('Upload failed (network).'); };
+    xhr.send(fd);
+  });
+
+  function startConversion(jobId) {
+    setStatus('Converting… 0%');
+    bar.style.width = '0%';
+    const format = formatSel.value;
+    const es = new EventSource('/api/convert?jobId=' + encodeURIComponent(jobId) + '&format=' + encodeURIComponent(format));
+    currentES = es;
+
+    es.addEventListener('progress', (e) => {
+      const d = JSON.parse(e.data);
+      bar.style.width = d.percent + '%';
+      setStatus('Converting… ' + d.percent + '%');
+    });
+    es.addEventListener('done', (e) => {
+      const d = JSON.parse(e.data);
+      es.close(); currentES = null;
+      bar.style.width = '100%';
+      setStatus('Done.', 'ok');
+      resultRow.style.display = '';
+      const a = document.createElement('a');
+      a.href = d.downloadUrl;
+      a.className = 'download';
+      a.textContent = 'Download converted file';
+      a.setAttribute('download', '');
+      const again = document.createElement('button');
+      again.className = 'ghost';
+      again.type = 'button';
+      again.textContent = 'Convert another';
+      again.addEventListener('click', clearFile);
+      resultRow.append(a, again);
+      convertBtn.disabled = false;
+    });
+    es.addEventListener('error', (e) => {
+      let msg = 'Conversion failed.';
+      try { if (e.data) msg = JSON.parse(e.data).message || msg; } catch {}
+      es.close(); currentES = null;
+      showError(msg);
+    });
+  }
+</script>
+</body>
+</html>
